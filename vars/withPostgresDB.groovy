@@ -5,7 +5,20 @@ def dropDatabasesByPrefix(host, username, password, dbName, port = "5432") {
             """export PGPASSWORD=${password}""",
             """databases=\$(psql --username=${username} --dbname=postgres --host=${host} --port=${port} -t --csv --command '\\l' | grep ${dbName} | awk 'BEGIN {FS=","}; {print \$1}') """,
             """for i in \$databases; do """,
-            """    psql --username=${username} --dbname=postgres --host=${host} --port=${port} --command="DROP DATABASE IF EXISTS \$i;" """,
+            """    dropped=0""",
+            """    for attempt in 1 2 3 4 5; do""",
+            """        if psql --username=${username} --dbname=postgres --host=${host} --port=${port} --command="DROP DATABASE IF EXISTS \$i WITH (FORCE);"; then""",
+            """            dropped=1""",
+            """            break""",
+            """        fi""",
+            """        echo \"Failed to drop \$i (attempt \$attempt/5)\" """,
+            """        psql --username=${username} --dbname=postgres --host=${host} --port=${port} --command="SELECT pid, usename, application_name, backend_type, state FROM pg_stat_activity WHERE datname = '\$i';" || true""",
+            """        sleep 1""",
+            """    done""",
+            """    if [ \"\$dropped\" -ne 1 ]; then""",
+            """        echo \"Could not drop database \$i\" """,
+            """        exit 1""",
+            """    fi""",
             """done"""
     ].join("\n")
 
